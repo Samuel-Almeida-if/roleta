@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>🎡 Roleta de Nomes (até 10 campos)</title>
+  <style>
+    :root{
+      --bg1:#0f172a;      /* slate-900 */
+      --bg2:#111827;      /* gray-900 */
+      --card:#0b1220cc;   /* card translúcido */
+      --accent:#22c55e;   /* green-500 */
+      --accent-2:#3b82f6; /* blue-500 */
+      --text:#e5e7eb;     /* gray-200 */
+      --muted:#9ca3af;    /* gray-400 */
+      --border:#334155;   /* slate-700 */
+      --danger:#ef4444;   /* red-500 */
+      --gold:#f59e0b;     /* amber-500 */
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      color:var(--text);
+      background: radial-gradient(1200px 800px at 20% -10%, #1f2937 0%, var(--bg1) 60%, var(--bg2) 100%);
+      min-height:100dvh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+    }
+    .container{
+      width:100%;
+      max-width:980px;
+      background:var(--card);
+      border:1px solid var(--border);
+      border-radius:16px;
+      padding:24px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 10px 30px rgba(0,0,0,.25);
+    }
+    header h1{ margin:0 0 4px 0; font-size:clamp(1.25rem, 1.1rem + 1.2vw, 1.8rem); }
+    header p{ margin:0 0 16px 0; color:var(--muted); }
+
+    .layout{ display:grid; grid-template-columns: 1.1fr .9fr; gap:18px; }
+    @media (max-width: 860px){ .layout{ grid-template-columns: 1fr; } }
+
+    .panel{
+      border:1px solid var(--border);
+      border-radius:14px;
+      padding:14px;
+      background: rgba(255,255,255,.03);
+    }
+
+    /* CONTROLES */
+    .controls{ display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:12px; }
+    .range-wrap{ display:flex; align-items:center; gap:12px; flex:1 1 260px; }
+    .range-wrap label{ color:var(--muted); }
+    input[type="range"]{ width:240px; accent-color: var(--accent-2); }
+    .btn{ appearance:none; border:none; cursor:pointer; padding:10px 16px; border-radius:10px; color:#0b1220; font-weight:600; background:linear-gradient(135deg, var(--accent-2), #60a5fa); box-shadow: 0 4px 14px rgba(59,130,246,.35); transition: transform .06s ease, box-shadow .2s ease; }
+    .btn:hover{ transform: translateY(-1px); }
+    .btn:active{ transform: translateY(0); }
+    .btn.secondary{ background:transparent; color:var(--text); border:1px solid var(--border); box-shadow:none; }
+
+    /* INPUTS */
+    #inputs{ display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap:10px; }
+    .input-row{ display:flex; flex-direction:column; gap:6px; background: rgba(255,255,255,.02); border:1px solid var(--border); border-radius:10px; padding:10px; }
+    .input-row label{ font-size:.9rem; color:var(--muted); }
+    .input-row input{ width:100%; padding:10px 12px; border:1px solid transparent; border-radius:8px; background:rgba(255,255,255,.06); color:var(--text); outline:none; transition: border-color .15s ease, background .15s ease; }
+    .input-row input::placeholder{ color:#94a3b8; }
+    .input-row input:focus{ border-color: var(--accent-2); background:rgba(59,130,246,.08); }
+
+    /* ROLETA */
+    .wheel-wrap{ position:relative; display:flex; align-items:center; justify-content:center; padding:8px; }
+    canvas{ width:100%; max-width:520px; height:auto; display:block; border-radius:50%; }
+    .pointer{
+      position:absolute; top:4px; /* topo */
+      width:0; height:0;
+      border-left: 16px solid transparent;
+      border-right: 16px solid transparent;
+      border-top: none;
+      border-bottom: 26px solid var(--gold);
+      filter: drop-shadow(0 2px 6px rgba(0,0,0,.45));
+    }
+    .spin-actions{ margin-top:12px; display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+
+    #resultado{ margin-top:14px; padding:12px 14px; border-radius:12px; background: rgba(34,197,94,.10); border:1px solid rgba(34,197,94,.35); display:none; text-align:center; font-size:1.05rem; }
+    #resultado.show{ display:block; }
+    #resultado.error{ background: rgba(239,68,68,.10); border-color: rgba(239,68,68,.35); }
+
+    footer{ margin-top:12px; color:var(--muted); font-size:.85rem; text-align:center; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>🎡 Roleta de Nomes</h1>
+      <p>Insira os nomes (até 10) e gire a roleta para sortear um vencedor.</p>
+    </header>
+
+    <section class="layout">
+      <!-- Coluna da roleta -->
+      <div class="panel" aria-label="Roleta">
+        <div class="wheel-wrap">
+          <div class="pointer" aria-hidden="true"></div>
+          <canvas id="wheel" width="520" height="520" aria-label="Roleta de nomes"></canvas>
+        </div>
+        <div class="spin-actions">
+          <button id="girar" class="btn" type="button">Girar roleta</button>
+          <button id="limpar" class="btn secondary" type="button">Limpar nomes</button>
+        </div>
+        <div id="resultado" aria-live="polite" role="status"></div>
+      </div>
+
+      <!-- Coluna de inputs -->
+      <div class="panel" aria-label="Configurações e nomes">
+        <div class="controls">
+          <div class="range-wrap">
+            <label for="qtd">Quantidade de campos: <strong id="qtdValue">3</strong></label>
+            <input id="qtd" type="range" min="1" max="10" value="3" />
+          </div>
+          <button id="sortearPlaceholder" class="btn secondary" type="button" title="Atalho: também gira a roleta">Sortear</button>
+        </div>
+        <form id="formNomes" autocomplete="off">
+          <div id="inputs"></div>
+        </form>
+      </div>
+    </section>
+
+    <footer>Observação: nomes <strong>duplicados são ignorados</strong> automaticamente (sem repetição).</footer>
+  </main>
+
+  <script>
+    (() => {
+      // ===== Utilidades =====
+      const $ = (sel, el=document) => el.querySelector(sel);
+      const $$ = (sel, el=document) => [...el.querySelectorAll(sel)];
+      const TAU = Math.PI * 2;
+      const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+      const mod = (n, m) => ((n % m) + m) % m;
+
+      // ===== Elementos =====
+      const qtd = $('#qtd');
+      const qtdValue = $('#qtdValue');
+      const inputs = $('#inputs');
+      const btnGirar = $('#girar');
+      const btnLimpar = $('#limpar');
+      const btnSortear2 = $('#sortearPlaceholder');
+      const resultado = $('#resultado');
+
+      const canvas = $('#wheel');
+      const ctx = canvas.getContext('2d');
+
+      // ===== Estado =====
+      let rotation = 0;      // rotação atual em radianos
+      let isSpinning = false;
+      let nomes = [];
+
+      // Paleta de cores agradável para os segmentos
+      const palette = [
+        '#3b82f6', '#22c55e', '#ef4444', '#a855f7', '#f59e0b', '#06b6d4', '#e11d48', '#10b981', '#8b5cf6', '#fb7185'
+      ];
+
+      // ===== Inputs dinâmicos =====
+      function createInput(index){
+        const wrap = document.createElement('div');
+        wrap.className = 'input-row';
+        const label = document.createElement('label');
+        label.setAttribute('for', `nome-${index}`);
+        label.textContent = `Nome ${index + 1}`;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.id = `nome-${index}`;
+        input.name = 'nomes';
+        input.placeholder = 'Digite um nome...';
+        input.maxLength = 120;
+        input.addEventListener('input', () => { nomes = getNomes(); drawWheel(rotation); });
+        wrap.appendChild(label);
+        wrap.appendChild(input);
+        return wrap;
+      }
+
+      function renderInputs(n){
+        inputs.innerHTML = '';
+        for(let i=0;i<n;i++) inputs.appendChild(createInput(i));
+        inputs.querySelector('input')?.focus();
+        nomes = getNomes();
+        drawWheel(rotation);
+      }
+
+      function getNomes(){
+        const valores = $$('#inputs input[name="nomes"]').map(el => el.value.trim()).filter(Boolean);
+        const seen = new Set();
+        const únicos = [];
+        for(const v of valores){
+          const key = v.toLocaleLowerCase();
+          if(!seen.has(key)) { seen.add(key); únicos.push(v); }
+        }
+        return únicos;
+      }
+
+      function showMessage(text, isError=false){
+        resultado.className = isError ? 'error show' : 'show';
+        resultado.textContent = text;
+        resultado.animate(
+          [ { transform: 'scale(.96)', opacity: .0 }, { transform: 'scale(1.03)', opacity: 1 }, { transform: 'scale(1)', opacity: 1 } ],
+          { duration: 350, easing: 'ease-out' }
+        );
+      }
+
+      // ===== Desenho da roleta =====
+      function setCanvasScale(){
+        // Tornar nítido em telas HiDPI
+        const dpr = window.devicePixelRatio || 1;
+        const cssSize = canvas.getBoundingClientRect();
+        const size = Math.round(Math.min(520, cssSize.width));
+        canvas.width = Math.round(size * dpr);
+        canvas.height = Math.round(size * dpr);
+        canvas.style.width = size + 'px';
+        canvas.style.height = size + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function drawWheel(angle=0){
+        setCanvasScale();
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        const cx = w/2, cy = h/2;
+        const r = Math.min(cx, cy) - 6; // margem
+
+        ctx.clearRect(0,0,w,h);
+
+        const count = nomes.length || 1; // evita divisão por zero
+        const per = TAU / count;
+
+        // Anel externo
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+
+        for(let i=0;i<count;i++){
+          const start = i * per;
+          const end = start + per;
+
+          // Fatia
+          ctx.beginPath();
+          ctx.moveTo(0,0);
+          ctx.arc(0,0,r, start, end);
+          ctx.closePath();
+          ctx.fillStyle = palette[i % palette.length];
+          ctx.fill();
+
+          // Divisória
+          ctx.strokeStyle = 'rgba(0,0,0,.25)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Texto
+          const mid = start + per/2;
+          ctx.save();
+          ctx.rotate(mid);
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          const label = nomes[i] || '—';
+          const fontSize = clamp(r * 0.085, 12, 20);
+          ctx.font = `600 ${fontSize}px system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Arial`;
+          ctx.fillStyle = '#fff';
+          ctx.shadowColor = 'rgba(0,0,0,.45)';
+          ctx.shadowBlur = 4;
+          ctx.shadowOffsetY = 1;
+          ctx.fillText(label, r - 14, 0);
+          ctx.restore();
+        }
+
+        // Hub central
+        ctx.beginPath();
+        ctx.fillStyle = '#0b1220';
+        ctx.arc(0,0, Math.max(24, r*0.18), 0, TAU);
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(255,255,255,.12)';
+        ctx.stroke();
+
+        // Borda externa
+        ctx.beginPath();
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = 'rgba(255,255,255,.15)';
+        ctx.arc(0,0, r, 0, TAU);
+        ctx.stroke();
+
+        ctx.restore();
+
+        // Pequeno círculo no centro (ornamento)
+        ctx.beginPath();
+        ctx.fillStyle = 'var(--gold)';
+        ctx.arc(cx, cy, 6, 0, TAU);
+        ctx.fill();
+      }
+
+      // ===== Lógica de giro =====
+      function spin(){
+        const list = getNomes();
+        if(list.length < 2){
+          showMessage(list.length === 0 ? 'Preencha pelo menos dois nomes para girar a roleta.' : 'Adicione mais um nome para girar a roleta.', true);
+          return;
+        }
+        nomes = list;
+        const per = TAU / nomes.length;
+
+        // Escolhe vencedor e calcula ângulo alvo para alinhar o centro da fatia no topo (ponteiro)
+        const winnerIndex = Math.floor(Math.random() * nomes.length);
+        const pointerAngle = -Math.PI/2; // topo
+        const baseTarget = pointerAngle - (winnerIndex * per + per/2);
+
+        // Normaliza diferença do ângulo atual para o alvo base
+        const diff = mod(baseTarget - rotation, TAU);
+
+        // Rotacões extras completas para efeito dramático
+        const extraTurns = 4 + Math.floor(Math.random() * 3); // 4–6 voltas
+        const target = rotation + diff + extraTurns * TAU;
+
+        const duration = 4500 + Math.floor(Math.random()*1500); // 4.5–6.0s
+        const start = performance.now();
+        const startRot = rotation;
+        isSpinning = true;
+        resultado.className = '';
+        resultado.textContent = '';
+
+        const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+
+        function frame(now){
+          const p = clamp((now - start) / duration, 0, 1);
+          const eased = easeOutCubic(p);
+          const current = startRot + (target - startRot) * eased;
+          drawWheel(current);
+
+          if(p < 1){
+            requestAnimationFrame(frame);
+          } else {
+            rotation = mod(current, TAU);
+            isSpinning = false;
+            // Cálculo robusto do índice vencedor com base no ângulo final
+            const index = Math.floor(mod(pointerAngle - rotation, TAU) / per);
+            const vencedor = nomes[index];
+            showMessage(`✅ Nome sorteado: ${vencedor}`);
+          }
+        }
+        requestAnimationFrame(frame);
+      }
+
+      // ===== Eventos =====
+      qtdValue.textContent = qtd.value;
+      renderInputs(parseInt(qtd.value, 10));
+
+      qtd.addEventListener('input', () => {
+        qtdValue.textContent = qtd.value;
+        renderInputs(parseInt(qtd.value, 10));
+      });
+
+      btnGirar.addEventListener('click', () => { if(!isSpinning) spin(); });
+      btnSortear2.addEventListener('click', () => { if(!isSpinning) spin(); });
+
+      btnLimpar.addEventListener('click', () => {
+        $$('#inputs input[name="nomes"]').forEach(i => i.value = '');
+        nomes = [];
+        rotation = 0;
+        resultado.className = '';
+        resultado.textContent = '';
+        drawWheel(rotation);
+        inputs.querySelector('input')?.focus();
+      });
+
+      window.addEventListener('resize', () => drawWheel(rotation));
+
+      // Desenha inicialmente
+      drawWheel(rotation);
+    })();
+  </script>
+</body>
+</html>
